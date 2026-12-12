@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Your Story — DreamTales</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=Lora:ital,wght@0,400;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="grain"></div>
+
+  <header>
+    <a class="logo" href="index.html">Dream<span class="logo-accent">Tales</span></a>
+    <nav class="nav">
+      <a href="about.html">About</a>
+      <a href="index.html">Create</a>
+      <a href="story.html" class="active">Story</a>
+      <a href="history.html">History</a>
+    </nav>
+  </header>
+
+  <div class="loading-bar" id="loadingBar"><div class="loading-fill" id="loadingFill"></div></div>
+  <div class="loading-msg" id="loadingMsg" aria-live="polite"></div>
+
+  <div class="page-error">
+    <div class="error-box" id="errorBox" role="alert">
+      <span id="errorText"></span> <a href="index.html">&larr; Back to create</a>
+    </div>
+  </div>
+
+  <section class="story-page" id="storyPage">
+    <div class="story-header">
+      <div class="story-genre-tag" id="storyGenreTag"></div>
+      <h1 class="story-main-title" id="storyMainTitle"></h1>
+      <p class="story-byline" id="storyByline"></p>
+    </div>
+
+    <div id="scenesContainer"></div>
+
+    <nav class="pager" id="pager" aria-label="Story pages">
+      <button class="pager-btn" id="prevBtn" disabled>&larr; Previous</button>
+      <span class="pager-status" id="pagerStatus" aria-live="polite"></span>
+      <button class="pager-btn primary" id="nextBtn" disabled>Next scene &rarr;</button>
+    </nav>
+
+    <div class="story-end" id="storyEnd">
+      <span class="end-ornament">&#10022;</span>
+      <p class="end-caption" id="endCaption">The end of this tale — but never of stories.</p>
+      <div class="end-actions">
+        <a class="end-btn primary" href="index.html">Write a new story</a>
+        <button class="end-btn" id="copyBtn">Copy full story</button>
+        <a class="end-btn" href="history.html">View history</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span class="footer-quote">"Every scene deserves to be seen."</span>
+    <div class="header-pill"><b>Created by Mayank Dev</b></div>
+    <span class="footer-tag">DreamTales &middot; Story Generator</span>
+  </footer>
+
+  <script src="/js/common.js"></script>
+  <script src="/js/story.js" defer></script>
+</body>
+</html>

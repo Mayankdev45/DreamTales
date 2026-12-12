@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>History — DreamTales</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=Lora:ital,wght@0,400;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="grain"></div>
+
+  <header>
+    <a class="logo" href="index.html">Dream<span class="logo-accent">Tales</span></a>
+    <nav class="nav">
+      <a href="about.html">About</a>
+      <a href="index.html">Create</a>
+      <a href="story.html">Story</a>
+      <a href="history.html" class="active">History</a>
+    </nav>
+  </header>
+
+  <main class="history-page">
+    <h1 class="forge-heading">Your <em>story history.</em></h1>
+    <p class="forge-sub">Every story you generate is saved here in this browser. Read it again or download it as a PDF.</p>
+    <div class="history-toolbar" id="historyToolbar" hidden>
+      <button class="end-btn" id="clearAllBtn">Clear all</button>
+    </div>
+    <div id="historyList"></div>
+  </main>
+
+  <footer>
+    <span class="footer-quote">"Every scene deserves to be seen."</span>
+    <div class="header-pill"><b>Created by Mayank Dev</b></div>
+    <span class="footer-tag">DreamTales &middot; Story Generator</span>
+  </footer>
+
+  <script src="/vendor/jspdf.umd.min.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/history.js" defer></script>
+</body>
+</html>
