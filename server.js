@@ -7,7 +7,10 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // ── Single model (free on OpenRouter). Override via .env: STORY_MODEL=...
-const MODEL = process.env.STORY_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free";
+// Comma-separated list, tried in order if one is down/degraded. Override via .env: STORY_MODEL=a:free,b:free
+const MODELS = (process.env.STORY_MODEL ||
+  "nvidia/nemotron-3-ultra-550b-a55b:free,nvidia/nemotron-3.5-super-vl:free,openrouter/free")
+  .split(",").map((m) => m.trim()).filter(Boolean);
 const MAX_RETRIES = 2;          // retries on 429 / 5xx before streaming starts
 const TIMEOUT_MS = 180000;      // hard cap per story
 const API_URL = process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1/chat/completions";
@@ -122,14 +125,15 @@ Return ONLY valid JSON, no markdown, no text outside JSON. Keys MUST appear in t
   ]
 }
 
-"outline": 3-4 SHORT sentences (max 70 words total). Fix BEFORE writing scenes: cast with names, central mystery, hidden truth, turning point, ending, and one-line beat per scene. Follow it strictly.
+"outline": 4-6 SHORT sentences (max 100 words total). Fix BEFORE writing scenes: named cast, central mystery, hidden truth, ending, and ONE beat per scene in order ("S1: ... S2: ..."). Follow it strictly; every scene delivers exactly its beat.
 
 Rules:
 - "title": 2-6 plain words only. NO digits, codes, designations, serial names (like "Kepler-186f", "X-9", "Unit 42"), colons, or subtitles. Never put such codes in the title.
 - EXACTLY ${numScenes} scenes, EXACTLY 2 paragraphs each, 120-160 words per paragraph.
-- Each scene continues directly from the previous one and moves the main plot.
+- CONTINUITY (most important): the story is ONE unbroken chain. Scene N+1 opens at the exact moment, place and emotion where scene N ended, and its first paragraph must answer scene N's final line or cliffhanger. No recap, no reset, no jump in time or place unless one clause explains it.
+- Carry forward the same characters, names, objects, clues, injuries and decisions. Every clue or object introduced is used later. No new major character after scene 2 unless named in the outline.
+- The mystery appears in scene 1, deepens each scene, and the final scene resolves exactly what scene 1 set up.
 - Never repeat earlier information. Characters remember past events and stay consistent.
-- Locations transition naturally. Mystery appears early; tension builds.
 - Meaningful dialogue in every scene (use \\" inside JSON strings). Show emotion, don't state it.
 - Vivid cinematic description.
 - Every scene ends on suspense or a cliffhanger, except the last: emotional, satisfying resolution that pays off the mystery.`;
@@ -163,13 +167,19 @@ async function openStream(payload, signal) {
 
     const retryable = [429, 500, 502, 503, 504].includes(r.status);
     const errText = await r.text();
+    if (r.status === 400 && payload.reasoning) {
+      // some models reject "reasoning: {enabled:false}" → retry once without it
+      console.error("400 with reasoning param, retrying without it:", errText.slice(0, 300));
+      delete payload.reasoning;
+      continue;
+    }
     if (retryable && attempt < MAX_RETRIES) {
       await new Promise((ok) => setTimeout(ok, 1500 * (attempt + 1)));
       continue;
     }
     let msg = errText;
     try { msg = JSON.parse(errText).error?.message || errText; } catch {}
-    console.error("OpenRouter error", r.status, msg);
+    console.error("OpenRouter error", r.status, msg, "| raw:", errText.slice(0, 500));
     const e = new Error(
       r.status === 429
         ? "Free model is rate-limited. Wait a bit and try again."
@@ -298,21 +308,33 @@ async function runJob(job, p) {
   );
 
   try {
-    const upstream = await openStream(
-      {
-        model: MODEL,
-        stream: true,
-        max_tokens: 800 + p.numScenes * 650,
-        temperature: 0.9,
-        top_p: 0.95,
-        reasoning: { enabled: false },
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-      },
-      ctrl.signal
-    );
+    let upstream, lastErr;
+    for (const model of MODELS) {
+      try {
+        upstream = await openStream(
+          {
+            model,
+            stream: true,
+            max_tokens: 900 + p.numScenes * 650,
+            temperature: 0.8,
+            top_p: 0.95,
+            reasoning: { enabled: false },
+            messages: [
+              { role: "system", content: system },
+              { role: "user", content: user },
+            ],
+          },
+          ctrl.signal
+        );
+        console.log("Using model:", model);
+        break;
+      } catch (e) {
+        lastErr = e;
+        if (ctrl.signal.aborted) throw e;
+        console.error(`Model ${model} failed, trying next…`);
+      }
+    }
+    if (!upstream) throw lastErr;
     await readSSE(upstream.body, feed);
     if (!job.scenes.length) job.error = "Model returned no scenes. Try again.";
   } catch (err) {
@@ -396,5 +418,5 @@ app.use((err, req, res, next) => {
 process.on("unhandledRejection", (e) => console.error("Unhandled rejection:", e && e.message));
 
 app.listen(PORT, () => {
-  console.log(`\nServer running at http://localhost:${PORT}  (model: ${MODEL})`);
+  console.log(`\nServer running at http://localhost:${PORT}  (models: ${MODELS.join(" → ")})`);
 });
