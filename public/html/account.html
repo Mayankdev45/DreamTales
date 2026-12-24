@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Account — DreamTales</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=Lora:ital,wght@0,400;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="grain"></div>
+
+  <header>
+    <a class="logo" href="index.html">Dream<span class="logo-accent">Tales</span></a>
+    <nav class="nav">
+      <a href="about.html">About</a>
+      <a href="index.html">Create</a>
+      <a href="story.html">Story</a>
+      <a href="account.html" class="active">Account</a>
+    </nav>
+  </header>
+
+  <main class="history-page">
+    <h1 class="forge-heading">Your <em>account.</em></h1>
+    <p class="forge-sub">Log in to keep your stories on your account. Without one, history only lasts while this browser tab is open.</p>
+
+    <section class="account-panel" id="guestPanel" hidden>
+      <form id="authForm" autocomplete="on">
+        <div class="ctrl-grid two">
+          <div class="ctrl">
+            <label class="ctrl-label" for="username">Username</label>
+            <input type="text" id="username" maxlength="20" autocomplete="username" required />
+          </div>
+          <div class="ctrl no-border-right">
+            <label class="ctrl-label" for="password">Password</label>
+            <input type="password" id="password" maxlength="128" autocomplete="current-password" required />
+          </div>
+        </div>
+        <button type="submit" class="gen-btn" id="loginBtn"><span class="btn-text">Log in &rarr;</span></button>
+        <div class="auth-alt">
+          New here? <button type="button" class="link-btn" id="registerBtn">Create account with these details</button>
+        </div>
+        <div class="error-box" id="errorBox" role="alert"></div>
+        <p class="auth-hint">Username: 3-20 letters, numbers or _. Password: at least 8 characters. Demo version: local accounts only.</p>
+      </form>
+    </section>
+
+    <section class="account-panel" id="userPanel" hidden>
+      <div class="account-row">
+        <div class="account-who">Signed in as <strong id="userName"></strong></div>
+        <button class="end-btn" id="logoutBtn">Log out</button>
+      </div>
+    </section>
+
+    <h2 class="account-sub">Story history</h2>
+    <p class="history-note" id="historyNote"></p>
+    <div class="history-toolbar" id="historyToolbar" hidden>
+      <button class="end-btn" id="clearAllBtn">Clear all</button>
+    </div>
+    <div id="historyList"></div>
+  </main>
+
+  <footer>
+    <span class="footer-quote">"Every scene deserves to be seen."</span>
+    <div class="header-pill"><b>Created by Mayank Dev</b></div>
+    <span class="footer-tag">DreamTales &middot; Story Generator</span>
+  </footer>
+
+  <script src="/vendor/jspdf.umd.min.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/account.js" defer></script>
+</body>
+</html>
