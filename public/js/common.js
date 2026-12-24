@@ -1,12 +1,12 @@
-/* Shared helpers: history storage (localStorage) + text utils */
+/* Shared helpers: history storage (sessionStorage) + text utils */
 const HISTORY_KEY = "dreamtales_history";
 
 const SAFE_ID = /^[\w-]{1,40}$/;
 function loadHistory() {
   try {
-    const list = JSON.parse(localStorage.getItem(HISTORY_KEY));
+    const list = JSON.parse(sessionStorage.getItem(HISTORY_KEY));
     if (!Array.isArray(list)) return [];
-    // drop anything malformed or tampered with in localStorage
+    // drop anything malformed or tampered with in sessionStorage
     return list.filter((s) => s && typeof s.id === "string" && SAFE_ID.test(s.id)
       && typeof s.title === "string" && Array.isArray(s.scenes)
       && s.scenes.every((sc) => sc && Array.isArray(sc.paragraphs)))
@@ -17,13 +17,22 @@ function loadHistory() {
   } catch { return []; }
 }
 function saveHistory(list) {
-  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch {}
+  try { sessionStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch {}
 }
 function upsertStory(story) {
   const list = loadHistory();
   const i = list.findIndex((s) => s.id === story.id);
   if (i < 0) list.unshift(story); else list[i] = story;
   saveHistory(list);
+  pushStory(story);
+}
+function deleteStory(id) {
+  saveHistory(loadHistory().filter((s) => s.id !== id));
+  if (DT.user) fetch(`/api/history/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true }).catch(() => {});
+}
+function clearHistory() {
+  saveHistory([]);
+  if (DT.user) fetch("/api/history", { method: "DELETE", keepalive: true }).catch(() => {});
 }
 function storyToText(s) {
   const body = s.scenes
@@ -88,8 +97,56 @@ async function followInBackground(id, onChange) {
   }
 }
 
-// story.html and history.html run their own loops; every other page resumes silently
-(() => {
-  const page = location.pathname.split("/").pop();
-  if (page !== "story.html" && page !== "history.html") resumeRunning();
+// ── Accounts (demo) ──
+// Guest: history lives in sessionStorage (kept while the browser tab is open).
+// Logged in: sessionStorage is a cache of the account's history stored on the server.
+const DT = { user: null };
+
+function pushStory(story) {
+  if (!DT.user) return;
+  fetch(`/api/history/${encodeURIComponent(story.id)}`, {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(story), keepalive: true,
+  }).catch(() => {});
+}
+
+DT.ready = (async () => {
+  try {
+    const me = await (await fetch("/api/auth/me")).json();
+    DT.user = me.user || null;
+    if (DT.user) {
+      const r = await fetch("/api/history");
+      if (r.ok) {
+        const server = (await r.json()).stories || [];
+        const ids = new Set(server.map((s) => s.id));
+        const adopt = sessionStorage.getItem("dt_adopt") === "1";   // just logged in: keep guest stories
+        sessionStorage.removeItem("dt_adopt");
+        const local = loadHistory();                                 // made in this tab
+        saveHistory(server);
+        for (const s of local) {
+          // not on the server yet: made as guest, or still being written
+          if (!ids.has(s.id) && (adopt || s.status === "running")) upsertStory(s);
+        }
+      }
+    }
+  } catch {}
 })();
+
+// story.html and account.html run their own loops; every other page resumes silently
+DT.ready.then(() => {
+  const page = location.pathname.split("/").pop();
+  if (page !== "story.html" && page !== "account.html") resumeRunning();
+});
+
+// About page: enable the APK button only if public/downloads/DreamTales.apk exists
+DT.ready.then(async () => {
+  const btn = document.getElementById("apkBtn");
+  if (!btn) return;
+  try {
+    const r = await fetch(btn.getAttribute("href"), { method: "HEAD" });
+    if (r.ok) return;
+  } catch {}
+  btn.removeAttribute("href");
+  btn.classList.add("disabled");
+  btn.textContent = "Android app coming soon";
+});

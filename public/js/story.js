@@ -35,15 +35,17 @@ const viewId = rawView && SAFE_ID.test(rawView) ? rawView : null;       // saved
 const badLink = (rawJob && !jobId) || (rawView && !viewId);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-if (badLink) showError("Invalid story link.");
-else if (jobId) openJob(jobId);
-else {
-  const list = loadHistory();
-  const s = viewId ? list.find((x) => x.id === viewId) : list[0];   // plain story.html = latest story
-  if (s) (s.status === "running" ? openJob(s.id) : openSaved(s));
-  else if (viewId) showError("Story not found.");
-  else location.replace("index.html");
-}
+DT.ready.then(() => {
+  if (badLink) showError("Invalid story link.");
+  else if (jobId) openJob(jobId);
+  else {
+    const list = loadHistory();
+    const s = viewId ? list.find((x) => x.id === viewId) : list[0];   // plain story.html = latest story
+    if (s) (s.status === "running" ? openJob(s.id) : openSaved(s));
+    else if (viewId) showError("Story not found.");
+    else location.replace("index.html");
+  }
+});
 
 function showStory() {
   setHeader();
