@@ -26,9 +26,9 @@ Node >= 18 required. Key: https://openrouter.ai/keys
 ```
 server.js              API (POST /api/story starts a job, GET /api/story/:id returns its scenes)
 public/
-  html/                index, story, history, about pages   (open /  → /html/index.html)
+  html/                index, story, account, about pages   (open /  → /html/index.html)
   css/style.css        shared styles
-  js/                  script.js, story.js, history.js, common.js
+  js/                  script.js, story.js, account.js, common.js
   vendor/              jspdf.umd.min.js (PDF export, bundled locally)
 (only the public/ folder is served)
 ```
@@ -48,3 +48,17 @@ public/
 - Per-IP limits on starting stories and on status polling; cap on concurrent jobs.
 - Generic error messages to clients; details only in the server log.
 - Saved history in the browser is validated before use.
+
+## DEMO: local accounts (separate from the main project)
+- One **Account** page (`public/html/account.html`): login / register / logout on top, story history below.
+- Nav: Create · Story · Account · About.
+- Username + password. Passwords hashed with scrypt; sessions are HttpOnly, SameSite=Strict cookies (7 days).
+- Account data: `data/users.json`, `data/history.json`, `data/sessions.json` (created at runtime, git-ignored).
+- Guest (not logged in): history in `sessionStorage`, kept only while the browser tab is open.
+- Logged in: history saved to the server per user (max 200 stories). Logging in moves this tab's guest stories into the account.
+- API: `/api/auth/{register,login,logout,me}`, `/api/history`.
+- Demo only: no password reset, no email, no account delete; login/register limited to 15 attempts per IP per 10 min.
+
+## Android app (APK)
+- Put your file at `public/downloads/DreamTales.apk` (exact name).
+- About page button "Download Android app (APK)" enables itself when the file exists; otherwise it shows "Android app coming soon".

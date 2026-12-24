@@ -1,2 +1,5 @@
 node_modules
 .env
+
+# demo account data (users, hashed passwords, history)
+data/

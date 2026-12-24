@@ -64,6 +64,8 @@ app.use("/api", (req, res, next) => {
   next();
 });
 
+// history JSON can be bigger than the global 10kb limit (must come first)
+app.use("/api/history", express.json({ limit: "64kb" }));
 app.use(express.json({ limit: "10kb" }));
 // ONLY public/ is served; dotfiles denied, no directory index
 app.use(express.static(path.join(__dirname, "public"), { dotfiles: "deny", index: false }));
@@ -275,6 +277,155 @@ function createSceneParser(onMeta, onScene) {
     }
   };
 }
+
+// ═══════════ ACCOUNTS (DEMO): username + password; history stored per user in data/*.json ═══════════
+const fs = require("fs");
+const { promisify } = require("util");
+const scrypt = promisify(crypto.scrypt);
+
+const DATA_DIR = path.join(__dirname, "data");
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const readData = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), "utf8")); } catch { return d; } };
+const writeData = (f, o) => {
+  const p = path.join(DATA_DIR, f);
+  fs.writeFileSync(p + ".tmp", JSON.stringify(o));
+  fs.renameSync(p + ".tmp", p);                       // atomic replace
+};
+const users = readData("users.json", {});             // lowercase username -> { id, username, salt, hash }
+const histories = readData("history.json", {});       // user id -> [stories, newest first]
+const sessions = readData("sessions.json", {});       // sha256(token) -> { uid, exp }
+const sha = (t) => crypto.createHash("sha256").update(t).digest("hex");
+const SESSION_MS = 7 * 24 * 3600 * 1000;
+const USER_RE = /^[A-Za-z0-9_]{3,20}$/;
+const MAX_STORIES = 200;
+const DUMMY_SALT = crypto.randomBytes(16).toString("hex");
+
+// login/register attempts per IP (slows password guessing)
+const authHits = new Map();
+setInterval(() => authHits.clear(), RATE_WINDOW_MS).unref();
+function authLimited(ip) {
+  const n = (authHits.get(ip) || 0) + 1;
+  authHits.set(ip, n);
+  return n > 15;
+}
+
+async function hashPw(pw, salt) { return (await scrypt(pw, salt, 64)).toString("hex"); }
+
+function startSession(req, res, uid) {
+  const token = crypto.randomBytes(32).toString("hex");
+  const now = Date.now();
+  for (const [k, s] of Object.entries(sessions)) if (s.exp < now) delete sessions[k];
+  sessions[sha(token)] = { uid, exp: now + SESSION_MS };
+  writeData("sessions.json", sessions);
+  res.setHeader("Set-Cookie",
+    `dt_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MS / 1000}${req.secure ? "; Secure" : ""}`);
+}
+function sessionOf(req) {
+  const m = /(?:^|;\s*)dt_session=([a-f0-9]{64})/.exec(req.headers.cookie || "");
+  if (!m) return null;
+  const s = sessions[sha(m[1])];
+  if (!s || s.exp < Date.now()) return null;
+  const user = Object.values(users).find((u) => u.id === s.uid);
+  return user ? { user, key: sha(m[1]) } : null;
+}
+function requireAuth(req, res, next) {
+  const s = sessionOf(req);
+  if (!s) return res.status(401).json({ error: "Please log in." });
+  req.account = s.user;
+  next();
+}
+
+function cleanStory(b) {
+  if (!b || typeof b !== "object") return null;
+  const id = String(b.id || "");
+  if (!/^[\w-]{1,40}$/.test(id)) return null;
+  if (!Array.isArray(b.scenes) || b.scenes.length > 8) return null;
+  const str = (v, n) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, n);
+  const scenes = b.scenes.map((sc) => ({
+    scene_title: str(sc && sc.scene_title, 120),
+    paragraphs: (Array.isArray(sc && sc.paragraphs) ? sc.paragraphs : []).slice(0, 4).map((p) => String(p ?? "").slice(0, 1500)),
+  }));
+  const status = ["running", "complete", "failed"].includes(b.status) ? b.status : "failed";
+  return {
+    id, title: str(b.title, 100) || "Untitled", byline: str(b.byline, 120),
+    genre: str(b.genre, 60), setting: str(b.setting, 60), hero: str(b.hero, 30), trait: str(b.trait, 60),
+    createdAt: Number(b.createdAt) || Date.now(),
+    expected: Math.min(8, Math.max(1, parseInt(b.expected) || scenes.length || 3)),
+    status, complete: status === "complete", scenes,
+  };
+}
+
+app.post("/api/auth/register", async (req, res) => {
+  if (authLimited(req.ip)) return res.status(429).json({ error: "Too many attempts. Try again later." });
+  const username = String((req.body || {}).username || "").trim();
+  const password = String((req.body || {}).password || "");
+  if (!USER_RE.test(username)) return res.status(400).json({ error: "Username: 3-20 letters, numbers or _" });
+  if (password.length < 8 || password.length > 128) return res.status(400).json({ error: "Password must be 8-128 characters." });
+  const key = username.toLowerCase();
+  if (users[key]) return res.status(409).json({ error: "Username already taken." });
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = await hashPw(password, salt);
+  if (users[key]) return res.status(409).json({ error: "Username already taken." });   // re-check after await
+  const id = crypto.randomBytes(8).toString("hex");
+  users[key] = { id, username, salt, hash };
+  histories[id] = [];
+  writeData("users.json", users);
+  writeData("history.json", histories);
+  startSession(req, res, id);
+  res.json({ user: username });
+});
+
+app.post("/api/auth/login", async (req, res) => {
+  if (authLimited(req.ip)) return res.status(429).json({ error: "Too many attempts. Try again later." });
+  const username = String((req.body || {}).username || "").trim();
+  const password = String((req.body || {}).password || "");
+  const u = USER_RE.test(username) ? users[username.toLowerCase()] : null;
+  const h = Buffer.from(await hashPw(password.slice(0, 128), u ? u.salt : DUMMY_SALT), "hex");   // same work for unknown users
+  if (!u || !crypto.timingSafeEqual(h, Buffer.from(u.hash, "hex"))) {
+    return res.status(401).json({ error: "Wrong username or password." });
+  }
+  startSession(req, res, u.id);
+  res.json({ user: u.username });
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  const s = sessionOf(req);
+  if (s) { delete sessions[s.key]; writeData("sessions.json", sessions); }
+  res.setHeader("Set-Cookie", "dt_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
+  res.json({ ok: true });
+});
+
+app.get("/api/auth/me", (req, res) => {
+  const s = sessionOf(req);
+  res.json({ user: s ? s.user.username : null });
+});
+
+app.use("/api/history", requireAuth);
+
+app.get("/api/history", (req, res) => res.json({ stories: histories[req.account.id] || [] }));
+
+app.put("/api/history/:id", (req, res) => {
+  const story = cleanStory(req.body);
+  if (!story || story.id !== req.params.id) return res.status(400).json({ error: "Invalid story." });
+  const list = histories[req.account.id] || (histories[req.account.id] = []);
+  const i = list.findIndex((s) => s.id === story.id);
+  if (i < 0) list.unshift(story); else list[i] = story;
+  if (list.length > MAX_STORIES) list.length = MAX_STORIES;
+  writeData("history.json", histories);
+  res.json({ ok: true });
+});
+
+app.delete("/api/history/:id", (req, res) => {
+  histories[req.account.id] = (histories[req.account.id] || []).filter((s) => s.id !== req.params.id);
+  writeData("history.json", histories);
+  res.json({ ok: true });
+});
+
+app.delete("/api/history", (req, res) => {
+  histories[req.account.id] = [];
+  writeData("history.json", histories);
+  res.json({ ok: true });
+});
 
 // ── Jobs: generation runs in the background, so the browser can change pages mid-story ──
 const jobs = new Map();
